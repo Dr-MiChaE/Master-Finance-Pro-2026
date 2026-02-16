@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Master Finance Pro 2026</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* --- AQUÍ ESTÁ EL DISEÑO (CSS) --- */
+        :root { --primary: #1a2a6c; --success: #27ae60; --danger: #e74c3c; --warning: #f39c12; }
+        body { font-family: 'Segoe UI', sans-serif; background: #eef2f3; padding: 20px; color: #333; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        header { text-align: center; margin-bottom: 20px; }
+        .input-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        input, select { padding: 10px; border: 1px solid #ddd; border-radius: 8px; }
+        .btn-main { width: 100%; background: var(--success); color: white; border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .dashboard { display: flex; gap: 15px; margin: 20px 0; }
+        .card { flex: 1; padding: 15px; border-radius: 12px; text-align: center; background: #f8f9fa; }
+        .card p { font-size: 1.5rem; font-weight: bold; margin: 5px 0 0; }
+        .progress-bar { background: #eee; border-radius: 10px; height: 12px; margin-top: 10px; }
+        .progress-fill { background: var(--success); height: 100%; border-radius: 10px; width: 0%; transition: 0.5s; }
+        .tag { padding: 3px 7px; border-radius: 5px; font-size: 0.7rem; color: white; font-weight: bold; }
+        .tag.fijo { background: #34495e; }
+        .tag.deuda { background: var(--warning); }
+        .tag.emergencia { background: var(--success); }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+        .btn-borrar { background: var(--danger); color: white; border: none; padding: 3px 8px; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>💰 Mi Control Financiero</h1>
+            <p id="alertaTexto" style="font-weight:bold"></p>
+        </header>
+
+        <div class="input-grid">
+            <input type="number" id="sueldo" placeholder="Sueldo Mensual">
+            <input type="text" id="concepto" placeholder="¿En qué gastaste?">
+            <input type="number" id="monto" placeholder="Monto $">
+            <select id="categoria">
+                <option value="fijo">Gasto Fijo</option>
+                <option value="deuda">Deuda/Préstamo</option>
+                <option value="emergencia">Ahorro</option>
+            </select>
+        </div>
+        <button onclick="agregarGasto()" class="btn-main">Añadir Movimiento</button>
+
+        <div class="dashboard">
+            <div id="cajaRestante" class="card"><h3>💵 Disponible</h3><p id="totalRestante">$0</p></div>
+            <div class="card"><h3>🏦 Ahorro Total</h3><p id="totalAhorro">$0</p></div>
+        </div>
+
+        <div class="card" style="text-align:left; margin-bottom:20px;">
+            <h3>🎯 Meta de Ahorro</h3>
+            <div style="display:flex; gap:10px; margin-bottom:10px;">
+                <input type="text" id="nombreMeta" placeholder="Ej: Viaje" style="flex:2">
+                <input type="number" id="objetivoMeta" placeholder="Objetivo $" style="flex:1">
+                <button onclick="configurarMeta()">Fijar</button>
+            </div>
+            <div id="progresoMetaContainer" style="display:none;">
+                <span id="textoMeta" style="font-size:0.8rem"></span>
+                <div class="progress-bar"><div id="progresoRelleno" class="progress-fill"></div></div>
+            </div>
+        </div>
+
+        <canvas id="myChart" style="max-height: 250px; margin-bottom:20px;"></canvas>
+
+        <div style="display:flex; justify-content: space-between; align-items: center;">
+            <h3>📜 Historial</h3>
+            <button onclick="exportarCSV()" style="background:var(--primary); color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">📥 Excel</button>
+        </div>
+        <table>
+            <thead><tr><th>Concepto</th><th>Tipo</th><th>Monto</th><th>Acción</th></tr></thead>
+            <tbody id="lista"></tbody>
+        </table>
+    </div>
+
+    <script>
+        /* --- AQUÍ ESTÁ LA INTELIGENCIA (JS) --- */
+        let datos = JSON.parse(localStorage.getItem('finanzasFinal')) || { sueldo: 0, gastos: [], metaN: "", metaO: 0 };
+        let chart;
+
+        window.onload = actualizarUI;
+
+        function agregarGasto() {
+            const s = parseFloat(document.getElementById('sueldo').value) || 0;
+            const m = parseFloat(document.getElementById('monto').value) || 0;
+            const c = document.getElementById('concepto').value;
+            const cat = document.getElementById('categoria').value;
+            if (m <= 0 || c === "") return alert("Datos incompletos");
+            datos.sueldo = s;
+            datos.gastos.push({ c, m, cat });
+            guardar();
+        }
+
+        function configurarMeta() {
+            datos.metaN = document.getElementById('nombreMeta').value;
+            datos.metaO = parseFloat(document.getElementById('objetivoMeta').value) || 0;
+            guardar();
+        }
+
+        function guardar() {
+            localStorage.setItem('finanzasFinal', JSON.stringify(datos));
+            actualizarUI();
+        }
+
+        function actualizarUI() {
+            const lista = document.getElementById('lista');
+            lista.innerHTML = "";
+            let gT = 0, aT = 0;
+
+            datos.gastos.forEach((g, i) => {
+                if (g.cat === 'emergencia') aT += g.m);
+                else gT += g.m;
+                lista.innerHTML += `<tr><td>${g.c}</td><td><span class="tag ${g.cat}">${g.cat}</span></td><td>$${g.m}</td><td><button class="btn-borrar" onclick="eliminar(${i})">X</button></td></tr>`;
+            });
+
+            const disp = datos.sueldo - gT - aT;
+            document.getElementById('totalRestante').innerText = `$${disp}`;
+            document.getElementById('totalAhorro').innerText = `$${aT}`;
+            document.getElementById('sueldo').value = datos.sueldo;
+
+            // Semáforo
+            const alerta = document.getElementById('alertaTexto');
+            const porc = (disp / datos.sueldo) * 100;
+            if (porc <= 0) { alerta.innerText = "🚨 PELIGRO"; alerta.style.color = "red"; }
+            else if (porc < 20) { alerta.innerText = "⚠️ CUIDADO"; alerta.style.color = "orange"; }
+            else { alerta.innerText = "✅ SANO"; alerta.style.color = "green"; }
+
+            // Meta
+            if (datos.metaO > 0) {
+                document.getElementById('progresoMetaContainer').style.display = "block";
+                const progreso = Math.min((aT / datos.metaO) * 100, 100);
+                document.getElementById('progresoRelleno').style.width = progreso + "%";
+                document.getElementById('textoMeta').innerText = `${datos.metaN}: ${progreso.toFixed(1)}%`;
+            }
+
+            renderChart(disp, gT, aT);
+        }
+
+        function eliminar(i) { datos.gastos.splice(i, 1); guardar(); }
+
+        function renderChart(d, g, a) {
+            const ctx = document.getElementById('myChart').getContext('2d');
+            if (chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'doughnut',
+                data: { labels: ['Disponible', 'Gastos', 'Ahorro'], datasets: [{ data: [d < 0 ? 0 : d, g, a], backgroundColor: ['#3498db', '#e74c3c', '#2ecc71'] }] }
+            });
+        }
+
+        function exportarCSV() {
+            let csv = "Concepto,Categoria,Monto\n";
+            datos.gastos.forEach(g => csv += `${g.c},${g.cat},${g.m}\n`);
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = "Reporte.csv"; a.click();
+        }
+    </script>
+</body>
+</html>
